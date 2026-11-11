@@ -1,10 +1,15 @@
 # LSM-Tree Storage Engine
 
-A high-performance, production-ready implementation of an LSM-Tree (Log-Structured Merge-Tree) storage engine in C# with full ACID guarantees and concurrent access support.
+An experimental LSM-tree (Log-Structured Merge-Tree) key-value engine in C#. It implements storage, compaction, caching, and recovery mechanisms for learning and testing; it does not provide full ACID or production durability guarantees.
+
+Build the engine/demo with `dotnet build LSMTree.csproj`. Run correctness checks
+with `dotnet run --project Tests/Tests.csproj -- functional`, or the focused
+concurrency/storage regressions with the `storage` argument. See
+[the test documentation](Tests/README.md) for the bounded guarantees exercised.
 
 ## Abstract
 
-This implementation provides a complete LSM-Tree database engine optimized for write-heavy workloads while maintaining efficient read performance through intelligent data organization and indexing. The system employs a leveled compaction strategy with background merge processes, probabilistic data structures for query optimization, and write-ahead logging for durability guarantees.
+This implementation explores leveled compaction, sorted in-memory and on-disk storage, probabilistic read filters, caching, and batched write-ahead logging. Correctness and recovery limits are stated separately from the implemented mechanisms.
 
 ## System Architecture
 
@@ -12,8 +17,8 @@ The storage engine is built on a multi-tier architecture consisting of:
 
 ### Core Components
 
-- **Concurrent Skip List**: Fine-grained lock-based thread-safe probabilistic data structure implementing O(log n) search, insert, and delete operations with per-node reader-writer locks and thread-local random generators for optimal concurrency
-- **Write-Ahead Log (WAL)**: Batched write-ahead log with background flushing (100ms intervals, 100 entry batches) for improved throughput while maintaining durability guarantees
+- **Concurrent Skip List**: Sorted in-memory entries with serialized writes and shared reader locks. Predecessor search and insertion use the same write lock to avoid stale insertion positions.
+- **Write-Ahead Log (WAL)**: Batched write-ahead log with background flushing (100ms intervals, 100 entry batches) with periodic synchronization; successful writes may precede fsync
 - **Memtable**: In-memory buffer utilizing skip list for maintaining sorted key-value pairs with configurable size thresholds and automatic flushing
 - **Sorted String Tables (SSTables)**: Immutable disk-based storage format with block-based organization, GZip compression, and embedded metadata
 - **Bloom Filters**: Space-efficient probabilistic membership testing using multiple FNV-1a hash functions with configurable false positive rates
@@ -22,12 +27,12 @@ The storage engine is built on a multi-tier architecture consisting of:
 
 ### Technical Features
 
-- **Concurrency Control**: Fine-grained reader-writer locks at node level for maximum concurrent throughput, atomic memtable switching during flush operations
+- **Concurrency Control**: Reader-writer locking in the skip list and explicit-offset SSTable reads, so concurrent lookups do not share a mutable file cursor. Regression tests cover uncached concurrent reads and concurrent skip-list insertions/updates.
 - **Crash Recovery**: Automatic WAL replay on startup with corruption detection and partial recovery capabilities
-- **Write Optimization**: Batched WAL writes (100 entries/100ms) with background flushing, reducing disk sync overhead by 10-50x
+- **Write Optimization**: Batched WAL writes (100 entries/100ms) with background flushing; no throughput improvement is established by the correctness checks
 - **Read Optimization**: SSTable file descriptor cache (200 handles, 60s idle timeout) eliminating repeated file open/close overhead, multi-level cache hierarchy with Bloom filter optimization
 - **Space Efficiency**: Block-level compression with prefix encoding and automatic dead space reclamation through compaction
-- **Durability Guarantees**: Batched WAL writes with periodic fsync for optimal throughput/durability balance
+- **Durability Limits**: WAL writes are batched; a successful small write may return before fsync. Crash-safe manifest publication, concurrent flush/compaction lifetimes, and arbitrary concurrent-write recovery are not established by the regression suite.
 
 ## System Architecture
 
@@ -113,8 +118,8 @@ var db = await LSMTreeDB.OpenAsync(
 
 ### Write Path Optimization
 
-1. **WAL Persistence**: Synchronous append-only writes with configurable fsync behavior for durability guarantees
-2. **Memtable Management**: Lock-free reads with exclusive writes using reader-writer synchronization primitives
+1. **WAL Persistence**: Queued append records with batched synchronization; this is not per-write fsync durability
+2. **Memtable Management**: Shared reader locks and serialized skip-list writes
 3. **Flush Coordination**: Atomic memtable switching with background SSTable generation to minimize write stalls
 4. **Compaction Scheduling**: Priority-based background compaction with level-specific size thresholds and overlap detection
 
@@ -190,6 +195,8 @@ Footer (Fixed 48 bytes):
 
 ## Performance Analysis
 
+The historical measurements below were not rerun or validated during the concurrency fix. They predate the current locking strategy; zero-millisecond timing output and correctness failures make them unsuitable as current performance or reliability claims. They are retained as historical notes, not evidence for the CV.
+
 ### Theoretical Complexity
 
 **Time Complexity:**
@@ -248,6 +255,8 @@ Comprehensive benchmarking of the probabilistic membership testing subsystem rev
 
 ## Experimental Evaluation
 
+This section retains historical evaluation notes, including incomplete verification. It does not establish current production readiness or code coverage. For the checks actually run against the local patch, see the storage-regression commands above and the test documentation.
+
 This implementation has undergone comprehensive testing across functional correctness, performance benchmarks, and stress testing scenarios to validate production readiness.
 
 ### Functional Correctness Validation
@@ -305,7 +314,7 @@ Quantitative analysis of system performance under controlled conditions after op
 - Recovery Time: <1 second for 1K operations with WAL replay
 - Data Consistency: No corruption detected across multiple crash-recovery cycles
 
-### Production Readiness Assessment
+### Historical Production Readiness Notes (Unverified)
 
 **Functional Correctness:** Complete validation of core database operations with comprehensive edge case coverage  
 **Performance Metrics:** Achieves target throughput requirements with predictable latency characteristics  
@@ -440,4 +449,4 @@ LSMTree/                          # Root namespace and primary database class
 - **Skip List Analysis**: Pugh, W. (1990). Skip lists: A probabilistic alternative to balanced trees
 - **Bloom Filter Theory**: Bloom, B. H. (1970). Space/time trade-offs in hash coding with allowable errors
 
-This implementation serves as both a production-ready storage engine and an educational reference for understanding LSM-Tree concepts, concurrent data structures, and high-performance systems design principles.
+This is an experimental reference for exploring LSM-tree storage, concurrency, and recovery. It should not be treated as a production-ready database.

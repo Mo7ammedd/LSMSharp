@@ -62,6 +62,7 @@ namespace LSMTree
             if (_disposed)
                 throw new ObjectDisposedException(nameof(LSMTreeDB));
 
+            ArgumentNullException.ThrowIfNull(key);
             if (string.IsNullOrEmpty(key))
                 throw new ArgumentException("Key cannot be null or empty", nameof(key));
 
@@ -142,6 +143,7 @@ namespace LSMTree
             if (_disposed)
                 throw new ObjectDisposedException(nameof(LSMTreeDB));
 
+            ArgumentNullException.ThrowIfNull(key);
             if (string.IsNullOrEmpty(key))
                 throw new ArgumentException("Key cannot be null or empty", nameof(key));
 

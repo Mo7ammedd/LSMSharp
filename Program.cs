@@ -7,30 +7,12 @@ namespace LSMTree
     class Program
     {
         static async Task Main(string[] args)
-        {            if (args.Length > 0)
+        {
+            if (args.Length > 0)
             {
-                switch (args[0].ToLower())
-                {
-                    case "functional":
-                        await LSMTree.Tests.FunctionalTests.RunAllAsync();
-                        return;
-                    case "performance":
-                        await LSMTree.Tests.PerformanceTests.RunAllAsync();
-                        return;
-                    case "stress":
-                        await LSMTree.Tests.StressTests.RunAllAsync();
-                        return;
-                    case "bloom":
-                        LSMTree.Tests.BloomFilterBenchmark.RunBenchmark();
-                        return;
-                    case "all-tests":
-                        await LSMTree.Tests.FunctionalTests.RunAllAsync();
-                        Console.WriteLine();
-                        await LSMTree.Tests.PerformanceTests.RunAllAsync();
-                        Console.WriteLine();
-                        await LSMTree.Tests.StressTests.RunAllAsync();
-                        return;
-                }
+                Console.Error.WriteLine("Run tests with: dotnet run --project Tests/Tests.csproj -- <storage|functional|performance|stress>");
+                Environment.ExitCode = 1;
+                return;
             }
 
             Console.WriteLine("LSM-Tree Storage Engine Demo");

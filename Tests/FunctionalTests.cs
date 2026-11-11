@@ -512,6 +512,8 @@ namespace LSMTree.Tests
 
             testStopwatch.Stop();
             var successRate = validCount * 100.0 / testData.Count;
+            if (validCount != testData.Count)
+                throw new Exception($"Post-compaction integrity mismatch: {validCount}/{testData.Count} records verified");
             Console.WriteLine($"✅ Data integrity: {validCount}/{testData.Count} records verified ({successRate:F1}%)");
             Console.WriteLine($"   Total time: {testStopwatch.ElapsedMilliseconds}ms, Verification time: {verifyStopwatch.ElapsedMilliseconds}ms, Verification rate: {testData.Count * 1000.0 / verifyStopwatch.ElapsedMilliseconds:F0} ops/sec");
             Console.WriteLine();
@@ -720,6 +722,8 @@ namespace LSMTree.Tests
 
             testStopwatch.Stop();
             Console.WriteLine($"✅ Edge cases: {passedTests}/{edgeCases.Count} passed");
+            if (passedTests != edgeCases.Count)
+                throw new Exception($"Edge case failures: {edgeCases.Count - passedTests}/{edgeCases.Count}");
             Console.WriteLine($"   Total time: {testStopwatch.ElapsedMilliseconds}ms, Average test time: {totalTime / (double)edgeCases.Count:F1}ms");
             Console.WriteLine();
         }

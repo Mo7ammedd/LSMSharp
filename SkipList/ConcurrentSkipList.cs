@@ -55,11 +55,13 @@ namespace LSMTree.SkipList
         {
             var update = new SkipListNode[MaxLevel];
             var current = _head;
-            int currentLevel = Volatile.Read(ref _level);
-
-            _head.Lock.EnterReadLock();
+            // Search and mutation must share one write lock. Releasing a read lock
+            // before insertion leaves stale predecessors when another writer inserts
+            // a node or increases the height in between.
+            _head.Lock.EnterWriteLock();
             try
             {
+                int currentLevel = _level;
                 for (int i = currentLevel - 1; i >= 0; i--)
                 {
                     while (current.Next[i] != null && 
@@ -88,18 +90,7 @@ namespace LSMTree.SkipList
                     }
                     return;
                 }
-            }
-            finally
-            {
-                _head.Lock.ExitReadLock();
-            }
-
-            int newLevel = GetRandomLevel();
-            
-            _head.Lock.EnterWriteLock();
-            try
-            {
-                currentLevel = Volatile.Read(ref _level);
+                int newLevel = GetRandomLevel();
                 
                 if (newLevel > currentLevel)
                 {

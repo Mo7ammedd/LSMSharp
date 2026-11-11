@@ -18,7 +18,14 @@ namespace LSMTree.Tests
                 {
                     switch (args[0].ToLower())
                     {
+                        case "storage":
+                            await StorageRegressionTests.RunAllAsync();
+                            break;
+                        case "skiplist":
+                            await StorageRegressionTests.ConcurrentSkipListWritesAsync();
+                            break;
                         case "functional":
+                            await StorageRegressionTests.RunAllAsync();
                             await FunctionalTests.RunAllAsync();
                             break;
                         case "performance":
@@ -60,6 +67,7 @@ namespace LSMTree.Tests
             Console.WriteLine("Running complete test suite...");
             Console.WriteLine();
 
+            await StorageRegressionTests.RunAllAsync();
             await FunctionalTests.RunAllAsync();
             Console.WriteLine();
             

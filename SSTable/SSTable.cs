@@ -82,10 +82,7 @@ namespace LSMTree.SSTable
                 return cachedBlock;
             }
 
-            var buffer = new byte[handle.Length];
-            _fileStream.Seek((long)handle.Offset, SeekOrigin.Begin);
-            
-            await _fileStream.ReadAsync(buffer, 0, (int)handle.Length);
+            var buffer = await ReadBlockAsync(_fileStream, handle);
             
             var dataBlock = new DataBlock();
             dataBlock.Decode(buffer);
@@ -95,35 +92,53 @@ namespace LSMTree.SSTable
             return dataBlock;
         }
 
+        private static async Task<byte[]> ReadBlockAsync(FileStream stream, BlockHandle handle)
+        {
+            var fileLength = (ulong)stream.Length;
+            if (handle.Length == 0 || handle.Length > int.MaxValue ||
+                handle.Offset > fileLength || handle.Length > fileLength - handle.Offset)
+                throw new InvalidDataException("SSTable block is outside the file or has an invalid length");
+
+            var buffer = new byte[(int)handle.Length];
+            var bytesRead = 0;
+            while (bytesRead < buffer.Length)
+            {
+                // Explicit offsets avoid racing on a shared FileStream cursor. A read may
+                // return fewer bytes than requested, so only decode after filling the block.
+                var count = await RandomAccess.ReadAsync(stream.SafeFileHandle,
+                    buffer.AsMemory(bytesRead), (long)handle.Offset + bytesRead);
+                if (count == 0)
+                    throw new EndOfStreamException("SSTable block ended before its recorded length");
+                bytesRead += count;
+            }
+            return buffer;
+        }
+
         public static async Task<SSTable> OpenAsync(string filePath, IBlockCache? blockCache = null)
         {
             if (!File.Exists(filePath))
                 throw new FileNotFoundException($"SSTable file not found: {filePath}");
 
-            var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read,
+                bufferSize: 4096, options: FileOptions.Asynchronous | FileOptions.RandomAccess);
             
             try
             {
                 if (stream.Length < Footer.FooterSize)
                     throw new InvalidDataException("File too small to contain valid SSTable");
 
-                stream.Seek(-Footer.FooterSize, SeekOrigin.End);
-                var footerBytes = new byte[Footer.FooterSize];
-                await stream.ReadAsync(footerBytes, 0, Footer.FooterSize);
+                var footerBytes = await ReadBlockAsync(stream,
+                    new BlockHandle((ulong)(stream.Length - Footer.FooterSize), (ulong)Footer.FooterSize));
 
                 var footer = new Footer();
                 footer.Decode(footerBytes);
 
-                var metaBytes = new byte[footer.MetaBlockHandle.Length];
-                stream.Seek((long)footer.MetaBlockHandle.Offset, SeekOrigin.Begin);
-                await stream.ReadAsync(metaBytes, 0, (int)footer.MetaBlockHandle.Length);
+                var metaBytes = await ReadBlockAsync(stream, footer.MetaBlockHandle);
 
                 var metaBlock = new MetaBlock();
                 metaBlock.Decode(metaBytes);
 
-                var indexBytes = new byte[footer.IndexBlockHandle.Length];
-                stream.Seek((long)footer.IndexBlockHandle.Offset, SeekOrigin.Begin);
-                await stream.ReadAsync(indexBytes, 0, (int)footer.IndexBlockHandle.Length);
+                var indexBytes = await ReadBlockAsync(stream, footer.IndexBlockHandle);
 
                 var indexBlock = new IndexBlock();
                 indexBlock.Decode(indexBytes);
